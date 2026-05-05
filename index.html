@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Weekly Growth Narrative Generator</title>
+<style>
+  :root {
+    --bg: #f0f2f5;
+    --card: #ffffff;
+    --border: #e2e8f0;
+    --primary: #1e293b;
+    --accent: #4f46e5;
+    --accent-light: #eef2ff;
+    --green: #059669;
+    --green-light: #ecfdf5;
+    --red: #dc2626;
+    --red-light: #fef2f2;
+    --amber: #d97706;
+    --amber-light: #fffbeb;
+    --text: #1e293b;
+    --muted: #64748b;
+    --subtle: #94a3b8;
+    --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: var(--font); background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5; }
+
+  /* Layout */
+  .app { display: grid; grid-template-columns: 280px 1fr; min-height: 100vh; }
+  .sidebar { background: var(--primary); color: #fff; padding: 24px 20px; display: flex; flex-direction: column; gap: 24px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+  .main { padding: 32px; overflow-y: auto; }
+
+  /* Sidebar */
+  .logo { font-size: 16px; font-weight: 700; letter-spacing: -0.3px; color: #fff; display: flex; align-items: center; gap: 8px; }
+  .logo-sub { font-size: 11px; color: #94a3b8; font-weight: 400; margin-top: 2px; }
+  .sidebar-section { display: flex; flex-direction: column; gap: 8px; }
+  .sidebar-label { font-size: 10px; font-weight: 600; letter-spacing: 0.8px; color: #64748b; text-transform: uppercase; }
+  .sidebar input, .sidebar textarea, .sidebar select {
+    background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 6px; color: #fff; font-size: 13px; font-family: var(--font);
+    padding: 8px 10px; width: 100%; outline: none; transition: border 0.15s;
+  }
+  .sidebar input::placeholder, .sidebar textarea::placeholder { color: #64748b; }
+  .sidebar input:focus, .sidebar textarea:focus { border-color: rgba(99,102,241,0.6); background: rgba(255,255,255,0.1); }
+  .sidebar textarea { resize: vertical; min-height: 80px; }
+  .key-input-wrap { position: relative; }
+  .key-input-wrap input { padding-right: 36px; font-family: monospace; font-size: 12px; }
+  .key-toggle { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: none; border: none; color: #64748b; cursor: pointer; font-size: 12px; }
+  .key-toggle:hover { color: #94a3b8; }
+
+  /* Channel status pills in sidebar */
+  .channel-status { display: flex; flex-direction: column; gap: 6px; }
+  .ch-pill { display: flex; align-items: center; justify-content: space-between; background: rgba(255,255,255,0.05); border-radius: 6px; padding: 7px 10px; }
+  .ch-pill-name { font-size: 12px; color: #cbd5e1; }
+  .ch-pill-badge { font-size: 10px; font-weight: 600; border-radius: 4px; padding: 1px 6px; }
+  .badge-loaded { background: rgba(5,150,105,0.2); color: #34d399; }
+  .badge-empty { background: rgba(148,163,184,0.15); color: #64748b; }
+
+  .gen-btn {
+    background: var(--accent); color: #fff; border: none; border-radius: 8px;
+    padding: 12px; font-size: 14px; font-weight: 600; cursor: pointer;
+    width: 100%; transition: background 0.15s, transform 0.1s;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .gen-btn:hover { background: #4338ca; }
+  .gen-btn:active { transform: scale(0.98); }
+  .gen-btn:disabled { background: #334155; color: #64748b; cursor: not-allowed; transform: none; }
+  .gen-btn .spinner { width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff; border-radius: 50%; animation: spin 0.7s linear infinite; display: none; }
+  .gen-btn.loading .spinner { display: block; }
+  .gen-btn.loading .btn-text { display: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Main content */
+  .page-header { margin-bottom: 24px; }
+  .page-title { font-size: 22px; font-weight: 700; letter-spacing: -0.4px; }
+  .page-sub { color: var(--muted); font-size: 13px; margin-top: 4px; }
+
+  /* Channel tabs */
+  .tabs { display: flex; gap: 4px; margin-bottom: 20px; background: #e9ecef; padding: 4px; border-radius: 8px; width: fit-content; }
+  .tab-btn { padding: 7px 16px; border: none; background: none; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 500; color: var(--muted); transition: all 0.15s; }
+  .tab-btn.active { background: #fff; color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+  .tab-btn .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 5px; background: #cbd5e1; vertical-align: middle; }
+  .tab-btn.has-data .dot { background: var(--green); }
+
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* Data card */
+  .data-card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .data-card-header { padding: 16px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+  .data-card-title { font-weight: 600; font-size: 14px; }
+  .data-card-actions { display: flex; gap: 8px; }
+  .btn-sample { background: var(--accent-light); color: var(--accent); border: none; border-radius: 6px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer; transition: background 0.15s; }
+  .btn-sample:hover { background: #e0e7ff; }
+  .btn-upload { background: var(--bg); color: var(--muted); border: 1px solid var(--border); border-radius: 6px; padding: 6px 12px; font-size: 12px; font-weight: 500; cursor: pointer; transition: all 0.15s; }
+  .btn-upload:hover { border-color: var(--accent); color: var(--accent); }
+  .hidden-file { display: none; }
+
+  /* Metric summary row */
+  .metric-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--border); border-bottom: 1px solid var(--border); }
+  .metric-cell { background: var(--card); padding: 14px 20px; }
+  .metric-label { font-size: 11px; color: var(--muted); font-weight: 500; text-transform: uppercase; letter-spacing: 0.4px; }
+  .metric-value { font-size: 20px; font-weight: 700; margin-top: 2px; letter-spacing: -0.5px; }
+  .metric-delta { font-size: 11px; margin-top: 2px; }
+  .delta-up { color: var(--green); }
+  .delta-down { color: var(--red); }
+
+  /* Data table */
+  .data-table-wrap { overflow-x: auto; max-height: 280px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  thead th { background: var(--bg); padding: 8px 12px; text-align: right; font-weight: 600; color: var(--muted); white-space: nowrap; position: sticky; top: 0; }
+  thead th:first-child { text-align: left; }
+  tbody td { padding: 9px 12px; text-align: right; border-top: 1px solid var(--border); }
+  tbody td:first-child { text-align: left; font-weight: 500; }
+  tbody tr:hover td { background: #f8fafc; }
+  .roas-good { color: var(--green); font-weight: 600; }
+  .roas-ok { color: var(--amber); font-weight: 600; }
+  .roas-bad { color: var(--red); font-weight: 600; }
+  .no-data { padding: 40px; text-align: center; color: var(--subtle); }
+  .no-data-icon { font-size: 28px; margin-bottom: 8px; }
+  .no-data-text { font-size: 13px; }
+
+  /* Output section */
+  .output-section { margin-top: 28px; }
+  .output-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .output-title { font-size: 16px; font-weight: 700; }
+  .output-actions { display: flex; gap: 8px; }
+  .btn-copy { background: var(--card); border: 1px solid var(--border); border-radius: 6px; padding: 7px 14px; font-size: 12px; font-weight: 500; cursor: pointer; color: var(--text); transition: all 0.15s; }
+  .btn-copy:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-copy.copied { background: var(--green-light); border-color: var(--green); color: var(--green); }
+
+  .output-card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 28px 32px; min-height: 200px; }
+  .output-placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 200px; color: var(--subtle); text-align: center; gap: 8px; }
+  .output-placeholder-icon { font-size: 32px; }
+  .output-placeholder-text { font-size: 13px; }
+
+  /* Narrative rendering */
+  .narrative h2 { font-size: 18px; font-weight: 700; letter-spacing: -0.3px; margin-bottom: 4px; border-bottom: 2px solid var(--border); padding-bottom: 10px; margin-bottom: 20px; }
+  .narrative h3 { font-size: 14px; font-weight: 700; color: var(--text); margin-top: 20px; margin-bottom: 8px; }
+  .narrative p { color: var(--text); line-height: 1.7; margin-bottom: 10px; font-size: 14px; }
+  .narrative ul, .narrative ol { padding-left: 18px; margin-bottom: 10px; }
+  .narrative li { line-height: 1.7; color: var(--text); margin-bottom: 4px; font-size: 14px; }
+  .narrative strong { font-weight: 600; }
+  .narrative em { font-style: italic; color: var(--muted); }
+  .narrative hr { border: none; border-top: 1px solid var(--border); margin: 20px 0; }
+  .badge-green { background: var(--green-light); color: var(--green); font-size: 11px; font-weight: 600; border-radius: 4px; padding: 1px 6px; vertical-align: middle; }
+  .badge-red { background: var(--red-light); color: var(--red); font-size: 11px; font-weight: 600; border-radius: 4px; padding: 1px 6px; vertical-align: middle; }
+  .badge-amber { background: var(--amber-light); color: var(--amber); font-size: 11px; font-weight: 600; border-radius: 4px; padding: 1px 6px; vertical-align: middle; }
+
+  /* Prompt fallback modal */
+  .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 100; align-items: center; justify-content: center; }
+  .modal-overlay.open { display: flex; }
+  .modal { background: #fff; border-radius: 12px; padding: 28px; width: 700px; max-width: 95vw; max-height: 85vh; overflow-y: auto; }
+  .modal-title { font-size: 16px; font-weight: 700; margin-bottom: 6px; }
+  .modal-sub { font-size: 13px; color: var(--muted); margin-bottom: 16px; line-height: 1.5; }
+  .modal-prompt { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 16px; font-family: monospace; font-size: 11px; line-height: 1.6; white-space: pre-wrap; max-height: 350px; overflow-y: auto; color: var(--text); }
+  .modal-actions { display: flex; gap: 10px; margin-top: 16px; }
+  .btn-primary { background: var(--accent); color: #fff; border: none; border-radius: 6px; padding: 9px 18px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .btn-secondary { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 9px 18px; font-size: 13px; cursor: pointer; }
+
+  .error-banner { background: var(--red-light); border: 1px solid #fca5a5; border-radius: 8px; padding: 12px 16px; color: var(--red); font-size: 13px; margin-bottom: 16px; display: none; }
+  .error-banner.show { display: block; }
+
+  @media (max-width: 768px) {
+    .app { grid-template-columns: 1fr; }
+    .sidebar { position: static; height: auto; }
+    .metric-row { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ===== SIDEBAR ===== -->
+  <aside class="sidebar">
+    <div>
+      <div class="logo">📈 Growth Narrative</div>
+      <div class="logo-sub">Weekly Performance Generator</div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Anthropic API Key</div>
+      <div class="key-input-wrap">
+        <input type="password" id="apiKey" placeholder="sk-ant-api03-..." />
+        <button class="key-toggle" onclick="toggleKey()">👁</button>
+      </div>
+      <div style="font-size:11px; color:#475569; line-height:1.5;">
+        Get a key at <span style="color:#818cf8;">console.anthropic.com</span>. Stays local — never sent anywhere except Anthropic.
+      </div>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Brand</div>
+      <input type="text" id="brandName" value="Sōle Studio" placeholder="Your brand name" />
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Week Ending</div>
+      <input type="date" id="weekEnding" value="2026-04-27" />
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Context &amp; Goals</div>
+      <textarea id="context" placeholder="e.g. Spring sale started Monday. Goal is $85K revenue at 3.5x blended ROAS. TikTok is a new channel — first full week of spend."></textarea>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Channel Data</div>
+      <div class="channel-status">
+        <div class="ch-pill"><span class="ch-pill-name">Meta Ads</span><span class="ch-pill-badge badge-empty" id="status-meta">No data</span></div>
+        <div class="ch-pill"><span class="ch-pill-name">Google Ads</span><span class="ch-pill-badge badge-empty" id="status-google">No data</span></div>
+        <div class="ch-pill"><span class="ch-pill-name">TikTok Ads</span><span class="ch-pill-badge badge-empty" id="status-tiktok">No data</span></div>
+        <div class="ch-pill"><span class="ch-pill-name">Email / Klaviyo</span><span class="ch-pill-badge badge-empty" id="status-email">No data</span></div>
+      </div>
+    </div>
+
+    <button class="gen-btn" id="genBtn" onclick="generate()">
+      <div class="spinner"></div>
+      <span class="btn-text">✦ Generate Narrative</span>
+    </button>
+
+    <div style="font-size:11px; color:#475569; margin-top:auto; line-height:1.6;">
+      Built by Marc Mancuso · AI-powered growth reporting · Load sample data in any channel tab to demo without real data.
+    </div>
+  </aside>
+
+  <!-- ===== MAIN ===== -->
+  <main class="main">
+    <div class="page-header">
+      <div class="page-title">Weekly Growth Review</div>
+      <div class="page-sub">Load channel data, add context, generate an executive-ready narrative in seconds.</div>
+    </div>
+
+    <div class="error-banner" id="errorBanner"></div>
+
+    <!-- Channel Tabs -->
+    <div class="tabs">
+      <button class="tab-btn active" id="tab-all" onclick="switchTab('all')" style="font-weight:700;">All Channels</button>
+      <button class="tab-btn" id="tab-meta" onclick="switchTab('meta')"><span class="dot"></span>Meta</button>
+      <button class="tab-btn" id="tab-google" onclick="switchTab('google')"><span class="dot"></span>Google</button>
+      <button class="tab-btn" id="tab-tiktok" onclick="switchTab('tiktok')"><span class="dot"></span>TikTok</button>
+      <button class="tab-btn" id="tab-email" onclick="switchTab('email')"><span class="dot"></span>Email</button>
+    </div>
+
+    <!-- ALL CHANNELS TAB -->
+    <div class="tab-panel active" id="panel-all">
+      <div class="data-card">
+        <div class="data-card-header">
+          <div class="data-card-title">All Channels — Topline Summary</div>
+          <div style="font-size:12px;color:var(--muted);">Loads automatically as you add channel data</div>
+        </div>
+        <div class="metric-row">
+          <div class="metric-cell"><div class="metric-label">Total Revenue</div><div class="metric-value" id="all-rev">—</div><div class="metric-delta" id="all-rev-d"></div></div>
+          <div class="metric-cell"><div class="metric-label">Total Orders</div><div class="metric-value" id="all-orders">—</div><div class="metric-delta" id="all-orders-d"></div></div>
+          <div class="metric-cell"><div class="metric-label">Paid Spend</div><div class="metric-value" id="all-spend">—</div><div class="metric-delta" id="all-spend-d"></div></div>
+          <div class="metric-cell"><div class="metric-label">Blended ROAS</div><div class="metric-value" id="all-roas">—</div><div class="metric-delta" id="all-roas-d"></div></div>
+        </div>
+        <div class="data-table-wrap" id="all-table-wrap">
+          <div class="no-data"><div class="no-data-icon">📊</div><div class="no-data-text">Load data in any channel tab to see the summary here</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- META TAB -->
+    <div class="tab-panel" id="panel-meta">
+      <div class="data-card">
+        <div class="data-card-header">
+          <div class="data-card-title">Meta Ads — Facebook &amp; Instagram</div>
+          <div class="data-card-actions">
+            <button class="btn-sample" onclick="loadSample('meta')">Load Sample Data</button>
+            <button class="btn-upload" onclick="document.getElementById('file-meta').click()">↑ Upload CSV</button>
+            <input type="file" class="hidden-file" id="file-meta" accept=".csv" onchange="uploadCSV('meta',this)" />
+          </div>
+        </div>
+        <div id="meta-metrics" class="metric-row" style="display:none">
+          <div class="metric-cell"><div class="metric-label">Total Spend</div><div class="metric-value" id="meta-spend">—</div><div class="metric-delta" id="meta-spend-d"></div></div>
+          <div class="metric-cell"><div class="metric-label">Revenue</div><div class="metric-value" id="meta-rev">—</div><div class="metric-delta" id="meta-rev-d"></div></div>
+          <div class="metric-cell"><div class="metric-label">Blended ROAS</div><div class="metric-value" id="meta-roas">—</div><div class="metric-delta" id="meta-roas-d"></div></div>
+          <div class="metric-cell"><div class="metric-label">Purchases</div><div class="metric-value" id="meta-purch">—</div><div class="metric-delta" id="meta-purch-d"></div></div>
+        </div>
+        <div class="data-table-wrap" id="meta-table-wrap">
+          <div class="no-data"><div class="no-data-icon">📊</div><div class="no-data-text">Load sample data or upload a CSV to get started</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- GOOGLE TAB -->
+    <div class="tab-panel" id="panel-google">
+      <div class="data-card">
+        <div class="data-card-header">
+          <div class="data-card-title">Google Ads — Search, PMax &amp; Shopping</div>
+          <div class="data-card-actions">
+            <button class="btn-sample" onclick="loadSample('google')">Load Sample Data</button>
+            <button class="btn-upload" onclick="document.getElementById('file-google').click()">↑ Upload CSV</button>
+            <input type="file" class="hidden-file" id="file-google" accept=".csv" onchange="uploadCSV('google',this)" />
+          </div>
+        </div>
+        <div id="google-metrics" class="metric-row" style="display:none">
+          <div class="metric-cell"><div class="metric-label">Total Spend</div><div class="metric-value" id="google-spend">—</div><div class="metric-delta" id="google-spend-d"></div></div>
+          <div class="metric-cell"><div class="metric-label">Revenue</div><div class="metric-value" id="google-rev">—</div><div class="metric-delta" id="google-rev-d"></div></div>
+          <div class="metric-cell"><div class="metric-label">Blended ROAS</div><div class="metric-value" id="google-roas">—</div><div class="metric-delta" id="google-roas-d"></div></div>
+          <div class="metric-cell"><div class="metric-label">Conversions</div><div class="metric-value" id="google-conv">—</div><div class="metric-delta" id="google-conv-d"></div></div>
+        </div>
+        <div class="data-table-wrap" id="google-table-wrap">
+          <div class="no-data"><div class="no-data-icon">📊</div><div class="no-data-text">Load sample data or upload a CSV to get started</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TIKTOK TAB -->
+    <div class="tab-panel" id="panel-tiktok">
+      <div class="data-card">
+        <div class="data-card-header">
+          <div class="data-card-title">TikTok Ads</div>
+          <div class="data-card-actions">
+            <button class="btn-sample" onclick="loadSample('tiktok')">Load Sample Data</button>
+            <button class="btn-upload" onclick="document.getElementById('file-tiktok').click()">↑ Upload CSV</button>
+            <input type="file" class="hidden-file" id="file-tiktok" accept=".csv" onchange="uploadCSV('tiktok',this)" />
+          </div>
+        </div>
+        <div id="tiktok-metrics" class="metric-row" style="display:none">
+          <div class="metric-cell"><div class="metric-label">Total Spend</div><div class="metric-value" id="tiktok-spend">—</div><div class="metric-delta" id="tiktok-spend-d"></div></div>
+          <div class="metric-cell"><div class="metric-label">Revenue</div><div class="metric-value" id="tiktok-rev">—</div><div class="metric-delta" id="tiktok-rev-d"></div></div>
+          <div class="metric-cell"><div class="metric-label">Blended ROAS</div><div class="metric-value" id="tiktok-roas">—</div><div class="metric-delta" id="tiktok-roas-d"></div></div>
+          <div class="metric-cell"><div class="metric-label">Purchases</div><div class="metric-value" id="tiktok-purch">—</div><div class="metric-delta" id="tiktok-purch-d"></div></div>
+        </div>
+        <div class="data-table-wrap" id="tiktok-table-wrap">
+          <div class="no-data"><div class="no-data-icon">📊</div><div class="no-data-text">Load sample data or upload a CSV to get started</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- EMAIL TAB -->
+    <div class="tab-panel" id="panel-email">
+      <div class="data-card">
+        <div class="data-card-header">
+          <div class="data-card-title">Email &amp; Lifecycle — Klaviyo</div>
+          <div class="data-card-actions">
+            <button class="btn-sample" onclick="loadSample('email')">Load Sample Data</button>
+            <button class="btn-upload" onclick="document.getElementById('file-email').click()">↑ Upload CSV</button>
+            <input type="file" class="hidden-file" id="file-email" accept=".csv" onchange="uploadCSV('email',this)" />
+          </div>
+        </div>
+        <div id="email-metrics" class="metric-row" style="display:none">
+          <div class="metric-cell"><div class="metric-label">Total Revenue</div><div class="metric-value" id="email-rev">—</div><div class="metric-delta" id="email-rev-d"></div></div>
+          <div class="metric-cell"><div class="metric-label">Orders</div><div class="metric-value" id="email-orders">—</div><div class="metric-delta" id="email-orders-d"></div></div>
+          <div class="metric-cell"><div class="metric-label">Avg Open Rate</div><div class="metric-value" id="email-or">—</div><div class="metric-delta" id="email-or-d"></div></div>
+          <div class="metric-cell"><div class="metric-label">Unsubscribes</div><div class="metric-value" id="email-unsub">—</div><div class="metric-delta" id="email-unsub-d"></div></div>
+        </div>
+        <div class="data-table-wrap" id="email-table-wrap">
+          <div class="no-data"><div class="no-data-icon">📊</div><div class="no-data-text">Load sample data or upload a CSV to get started</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Output -->
+    <div class="output-section">
+      <div class="output-header">
+        <div class="output-title">Generated Narrative</div>
+        <div class="output-actions">
+          <button class="btn-copy" id="copyBtn" onclick="copyOutput()">Copy Narrative</button>
+          <button class="btn-copy" id="promptBtn" onclick="showPrompt()">View Prompt</button>
+        </div>
+      </div>
+      <div class="output-card" id="outputCard">
+        <div class="output-placeholder">
+          <div class="output-placeholder-icon">✦</div>
+          <div class="output-placeholder-text">Load at least one channel's data and click Generate Narrative</div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Prompt Modal -->
+<div class="modal-overlay" id="promptModal" onclick="closeModal(event)">
+  <div class="modal">
+    <div class="modal-title">Full Prompt Sent to Claude</div>
+    <div class="modal-sub">This is exactly what was sent to the API. You can copy and paste this into Claude.ai or any other LLM if you prefer not to use an API key.</div>
+    <div class="modal-prompt" id="modalPromptText"></div>
+    <div class="modal-actions">
+      <button class="btn-primary" onclick="copyPrompt()">Copy Prompt</button>
+      <button class="btn-secondary" onclick="document.getElementById('promptModal').classList.remove('open')">Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===== SAMPLE DATA =====
+const SAMPLES = {
+  meta: {
+    rows: [
+      { campaign: "Prospecting — Broad Interest", objective: "Conversions", spend: 4200, impressions: 292000, reach: 218000, clicks: 4380, ctr: 1.50, cpc: 0.96, purchases: 126, revenue: 13860, roas: 3.30, cpa: 33.33 },
+      { campaign: "Prospecting — Lookalike 1%", objective: "Conversions", spend: 2850, impressions: 178000, reach: 142000, clicks: 3382, ctr: 1.90, cpc: 0.84, purchases: 114, revenue: 12540, roas: 4.40, cpa: 25.00 },
+      { campaign: "Retargeting — Site Visitors 7d", objective: "Conversions", spend: 1180, impressions: 96000, reach: 44000, clicks: 2112, ctr: 2.20, cpc: 0.56, purchases: 94, revenue: 10340, roas: 8.76, cpa: 12.55 },
+      { campaign: "Retargeting — Add to Cart 3d", objective: "Conversions", spend: 820, impressions: 64000, reach: 29000, clicks: 1536, ctr: 2.40, cpc: 0.53, purchases: 82, revenue: 9020, roas: 11.00, cpa: 10.00 },
+      { campaign: "Awareness — Spring Creative Test", objective: "Reach", spend: 650, impressions: 410000, reach: 385000, clicks: 820, ctr: 0.20, cpc: 0.79, purchases: 12, revenue: 1320, roas: 2.03, cpa: 54.17 }
+    ],
+    prevWeek: { spend: 8700, revenue: 40020, roas: 4.60, purchases: 386 }
+  },
+  google: {
+    rows: [
+      { campaign: "Brand Search", type: "Search", spend: 445, impressions: 18200, clicks: 3640, ctr: 20.0, cpc: 0.12, conversions: 182, convRate: 5.0, revenue: 20020, roas: 45.0, cpa: 2.44 },
+      { campaign: "Non-Brand — Category Terms", type: "Search", spend: 1820, impressions: 46000, clicks: 2300, ctr: 5.0, cpc: 0.79, conversions: 92, convRate: 4.0, revenue: 10120, roas: 5.56, cpa: 19.78 },
+      { campaign: "Performance Max — All Products", type: "PMax", spend: 3250, impressions: 905000, clicks: 9050, ctr: 1.0, cpc: 0.36, conversions: 130, convRate: 1.44, revenue: 14300, roas: 4.40, cpa: 25.00 },
+      { campaign: "Shopping — Core Catalog", type: "Shopping", spend: 960, impressions: 127000, clicks: 3175, ctr: 2.50, cpc: 0.30, conversions: 76, convRate: 2.39, revenue: 8360, roas: 8.71, cpa: 12.63 }
+    ],
+    prevWeek: { spend: 6100, revenue: 48400, roas: 7.93, conversions: 432 }
+  },
+  tiktok: {
+    rows: [
+      { campaign: "Spark Ads — UGC Testimonials", spend: 2100, impressions: 385000, views: 288750, clicks: 5775, ctr: 1.50, cpc: 0.36, purchases: 84, revenue: 9240, roas: 4.40, cpa: 25.00 },
+      { campaign: "TopView — Spring Launch", spend: 1500, impressions: 458000, views: 389300, clicks: 4580, ctr: 1.00, cpc: 0.33, purchases: 45, revenue: 4950, roas: 3.30, cpa: 33.33 },
+      { campaign: "Conversion — TOF Broad", spend: 1200, impressions: 295000, views: 221250, clicks: 2950, ctr: 1.00, cpc: 0.41, purchases: 48, revenue: 5280, roas: 4.40, cpa: 25.00 }
+    ],
+    prevWeek: { spend: 0, revenue: 0, roas: 0, purchases: 0 }
+  },
+  email: {
+    rows: [
+      { name: "Welcome Series", type: "Flow", sends: 1240, opens: 558, openRate: 45.0, clicks: 186, clickRate: 15.0, revenue: 3720, orders: 34, unsubscribes: 12 },
+      { name: "Abandoned Cart — 3 Step", type: "Flow", sends: 890, opens: 623, openRate: 70.0, clicks: 356, clickRate: 40.0, revenue: 8900, orders: 81, unsubscribes: 4 },
+      { name: "Post-Purchase — Day 3", type: "Flow", sends: 445, opens: 267, openRate: 60.0, clicks: 89, clickRate: 20.0, revenue: 1335, orders: 12, unsubscribes: 2 },
+      { name: "Win-Back — 90 Day Lapsed", type: "Flow", sends: 2100, opens: 315, openRate: 15.0, clicks: 63, clickRate: 3.0, revenue: 1260, orders: 11, unsubscribes: 87 },
+      { name: "Spring Sale Announcement", type: "Campaign", sends: 18500, opens: 3330, openRate: 18.0, clicks: 925, clickRate: 5.0, revenue: 18500, orders: 168, unsubscribes: 148 },
+      { name: "New Styles Drop — April Edit", type: "Campaign", sends: 18500, opens: 4625, openRate: 25.0, clicks: 1110, clickRate: 6.0, revenue: 22200, orders: 202, unsubscribes: 92 }
+    ],
+    prevWeek: { revenue: 28400, orders: 258, openRate: 21.0, unsubscribes: 210 }
+  }
+};
+
+// ===== STATE =====
+let state = { meta: null, google: null, tiktok: null, email: null };
+let lastPrompt = '';
+let lastOutput = '';
+
+// ===== TABS =====
+function switchTab(channel) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('panel-' + channel).classList.add('active');
+  document.getElementById('tab-' + channel).classList.add('active');
+}
+
+// ===== LOAD SAMPLE DATA =====
+function loadSample(channel) {
+  state[channel] = SAMPLES[channel];
+  renderChannel(channel);
+  updateSidebarStatus(channel, true);
+  document.getElementById('tab-' + channel).classList.add('has-data');
+}
+
+// ===== UPLOAD CSV =====
+function uploadCSV(channel, input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const parsed = parseCSV(e.target.result, channel);
+      state[channel] = { rows: parsed, prevWeek: SAMPLES[channel].prevWeek };
+      renderChannel(channel);
+      updateSidebarStatus(channel, true);
+      document.getElementById('tab-' + channel).classList.add('has-data');
+    } catch(err) {
+      showError('Could not parse CSV for ' + channel + '. Make sure the format matches the expected columns.');
+    }
+  };
+  reader.readAsText(file);
+}
+
+function parseCSV(text, channel) {
+  const lines = text.trim().split('\n');
+  const headers = lines[0].split(',').map(h => h.trim().toLowerCase().replace(/[^a-z0-9]/g,'_'));
+  return lines.slice(1).map(line => {
+    const vals = line.split(',');
+    const row = {};
+    headers.forEach((h, i) => {
+      const v = (vals[i] || '').trim().replace(/[$,%]/g,'');
+      row[h] = isNaN(v) || v==='' ? v : parseFloat(v);
+    });
+    return row;
+  });
+}
+
+// ===== RENDER CHANNEL =====
+function fmt$(n) { return '$' + Math.round(n).toLocaleString(); }
+function fmtN(n) { return Math.round(n).toLocaleString(); }
+function fmtX(n) { return n.toFixed(1) + 'x'; }
+function fmtPct(n) { return n.toFixed(1) + '%'; }
+function delta(cur, prev) {
+  if (!prev || prev === 0) return '<span class="delta-up">▲ New</span>';
+  const pct = ((cur - prev) / prev * 100);
+  const cls = pct >= 0 ? 'delta-up' : 'delta-down';
+  const arrow = pct >= 0 ? '▲' : '▼';
+  return `<span class="${cls}">${arrow} ${Math.abs(pct).toFixed(1)}% WoW</span>`;
+}
+function roasClass(r) { return r >= 4 ? 'roas-good' : r >= 2.5 ? 'roas-ok' : 'roas-bad'; }
+
+function renderChannel(ch) {
+  const d = state[ch];
+  const pw = d.prevWeek;
+
+  if (ch === 'meta') {
+    const spend = d.rows.reduce((s,r)=>s+r.spend,0);
+    const rev = d.rows.reduce((s,r)=>s+r.revenue,0);
+    const purch = d.rows.reduce((s,r)=>s+r.purchases,0);
+    const roas = rev/spend;
+    document.getElementById('meta-spend').textContent = fmt$(spend);
+    document.getElementById('meta-rev').textContent = fmt$(rev);
+    document.getElementById('meta-roas').textContent = fmtX(roas);
+    document.getElementById('meta-purch').textContent = fmtN(purch);
+    document.getElementById('meta-spend-d').innerHTML = delta(spend, pw.spend);
+    document.getElementById('meta-rev-d').innerHTML = delta(rev, pw.revenue);
+    document.getElementById('meta-roas-d').innerHTML = delta(roas, pw.roas);
+    document.getElementById('meta-purch-d').innerHTML = delta(purch, pw.purchases);
+    document.getElementById('meta-metrics').style.display = 'grid';
+    document.getElementById('meta-table-wrap').innerHTML = `<table>
+      <thead><tr><th>Campaign</th><th>Spend</th><th>Revenue</th><th>ROAS</th><th>Purchases</th><th>CPA</th><th>CTR</th></tr></thead>
+      <tbody>${d.rows.map(r=>`<tr>
+        <td>${r.campaign}</td><td>${fmt$(r.spend)}</td><td>${fmt$(r.revenue)}</td>
+        <td class="${roasClass(r.roas)}">${fmtX(r.roas)}</td>
+        <td>${fmtN(r.purchases)}</td><td>${fmt$(r.cpa)}</td><td>${fmtPct(r.ctr)}</td>
+      </tr>`).join('')}</tbody>
+    </table>`;
+  }
+
+  if (ch === 'google') {
+    const spend = d.rows.reduce((s,r)=>s+r.spend,0);
+    const rev = d.rows.reduce((s,r)=>s+r.revenue,0);
+    const conv = d.rows.reduce((s,r)=>s+r.conversions,0);
+    const roas = rev/spend;
+    document.getElementById('google-spend').textContent = fmt$(spend);
+    document.getElementById('google-rev').textContent = fmt$(rev);
+    document.getElementById('google-roas').textContent = fmtX(roas);
+    document.getElementById('google-conv').textContent = fmtN(conv);
+    document.getElementById('google-spend-d').innerHTML = delta(spend, pw.spend);
+    document.getElementById('google-rev-d').innerHTML = delta(rev, pw.revenue);
+    document.getElementById('google-roas-d').innerHTML = delta(roas, pw.roas);
+    document.getElementById('google-conv-d').innerHTML = delta(conv, pw.conversions);
+    document.getElementById('google-metrics').style.display = 'grid';
+    document.getElementById('google-table-wrap').innerHTML = `<table>
+      <thead><tr><th>Campaign</th><th>Type</th><th>Spend</th><th>Revenue</th><th>ROAS</th><th>Conversions</th><th>CPA</th></tr></thead>
+      <tbody>${d.rows.map(r=>`<tr>
+        <td>${r.campaign}</td><td>${r.type}</td><td>${fmt$(r.spend)}</td><td>${fmt$(r.revenue)}</td>
+        <td class="${roasClass(r.roas)}">${fmtX(r.roas)}</td>
+        <td>${fmtN(r.conversions)}</td><td>${fmt$(r.cpa)}</td>
+      </tr>`).join('')}</tbody>
+    </table>`;
+  }
+
+  if (ch === 'tiktok') {
+    const spend = d.rows.reduce((s,r)=>s+r.spend,0);
+    const rev = d.rows.reduce((s,r)=>s+r.revenue,0);
+    const purch = d.rows.reduce((s,r)=>s+r.purchases,0);
+    const roas = rev/spend;
+    document.getElementById('tiktok-spend').textContent = fmt$(spend);
+    document.getElementById('tiktok-rev').textContent = fmt$(rev);
+    document.getElementById('tiktok-roas').textContent = fmtX(roas);
+    document.getElementById('tiktok-purch').textContent = fmtN(purch);
+    document.getElementById('tiktok-spend-d').innerHTML = pw.spend === 0 ? '<span class="delta-up">▲ New channel</span>' : delta(spend, pw.spend);
+    document.getElementById('tiktok-rev-d').innerHTML = pw.revenue === 0 ? '<span class="delta-up">▲ New channel</span>' : delta(rev, pw.revenue);
+    document.getElementById('tiktok-roas-d').innerHTML = pw.roas === 0 ? '<span style="color:var(--muted);font-size:11px">First week</span>' : delta(roas, pw.roas);
+    document.getElementById('tiktok-purch-d').innerHTML = pw.purchases === 0 ? '<span class="delta-up">▲ New channel</span>' : delta(purch, pw.purchases);
+    document.getElementById('tiktok-metrics').style.display = 'grid';
+    document.getElementById('tiktok-table-wrap').innerHTML = `<table>
+      <thead><tr><th>Campaign</th><th>Spend</th><th>Revenue</th><th>ROAS</th><th>Purchases</th><th>CPA</th><th>CTR</th></tr></thead>
+      <tbody>${d.rows.map(r=>`<tr>
+        <td>${r.campaign}</td><td>${fmt$(r.spend)}</td><td>${fmt$(r.revenue)}</td>
+        <td class="${roasClass(r.roas)}">${fmtX(r.roas)}</td>
+        <td>${fmtN(r.purchases)}</td><td>${fmt$(r.cpa)}</td><td>${fmtPct(r.ctr)}</td>
+      </tr>`).join('')}</tbody>
+    </table>`;
+  }
+
+  if (ch === 'email') {
+    const rev = d.rows.reduce((s,r)=>s+r.revenue,0);
+    const orders = d.rows.reduce((s,r)=>s+(r.orders||0),0);
+    const unsub = d.rows.reduce((s,r)=>s+r.unsubscribes,0);
+    const avgOR = d.rows.reduce((s,r)=>s+r.openRate,0)/d.rows.length;
+    document.getElementById('email-rev').textContent = fmt$(rev);
+    document.getElementById('email-orders').textContent = fmtN(orders);
+    document.getElementById('email-or').textContent = fmtPct(avgOR);
+    document.getElementById('email-unsub').textContent = fmtN(unsub);
+    document.getElementById('email-rev-d').innerHTML = delta(rev, pw.revenue);
+    document.getElementById('email-orders-d').innerHTML = delta(orders, pw.orders);
+    document.getElementById('email-or-d').innerHTML = delta(avgOR, pw.openRate);
+    document.getElementById('email-unsub-d').innerHTML = delta(unsub, pw.unsubscribes);
+    document.getElementById('email-metrics').style.display = 'grid';
+    document.getElementById('email-table-wrap').innerHTML = `<table>
+      <thead><tr><th>Name</th><th>Type</th><th>Sends</th><th>Open Rate</th><th>Click Rate</th><th>Orders</th><th>Revenue</th><th>Unsubs</th></tr></thead>
+      <tbody>${d.rows.map(r=>`<tr>
+        <td>${r.name}</td><td>${r.type}</td><td>${fmtN(r.sends)}</td>
+        <td>${fmtPct(r.openRate)}</td><td>${fmtPct(r.clickRate)}</td>
+        <td>${fmtN(r.orders||0)}</td><td>${fmt$(r.revenue)}</td><td>${fmtN(r.unsubscribes)}</td>
+      </tr>`).join('')}</tbody>
+    </table>`;
+  }
+
+  renderAllChannels();
+}
+
+function updateSidebarStatus(ch, loaded) {
+  const el = document.getElementById('status-' + ch);
+  el.textContent = loaded ? 'Loaded ✓' : 'No data';
+  el.className = 'ch-pill-badge ' + (loaded ? 'badge-loaded' : 'badge-empty');
+}
+
+// ===== ALL CHANNELS SUMMARY =====
+function renderAllChannels() {
+  const channels = [
+    { key: 'meta',   label: 'Meta Ads',         isPaid: true },
+    { key: 'google', label: 'Google Ads',        isPaid: true },
+    { key: 'tiktok', label: 'TikTok Ads',        isPaid: true },
+    { key: 'email',  label: 'Email / Klaviyo',   isPaid: false }
+  ];
+
+  const loaded = channels.filter(c => state[c.key]);
+  if (!loaded.length) return;
+
+  let totalRev = 0, totalOrders = 0, totalSpend = 0, totalPaidRev = 0;
+  let prevRev = 0, prevOrders = 0, prevSpend = 0, prevPaidRev = 0;
+
+  loaded.forEach(c => {
+    const d = state[c.key];
+    const rev = d.rows.reduce((s,r) => s + r.revenue, 0);
+    const orders = d.rows.reduce((s,r) => s + (r.orders || r.purchases || 0), 0);
+    totalRev += rev;
+    totalOrders += orders;
+    if (c.isPaid) {
+      const spend = d.rows.reduce((s,r) => s + r.spend, 0);
+      totalSpend += spend;
+      totalPaidRev += rev;
+      prevSpend += d.prevWeek.spend || 0;
+      prevPaidRev += d.prevWeek.revenue || 0;
+    }
+    prevRev += d.prevWeek.revenue || 0;
+    prevOrders += d.prevWeek.orders || d.prevWeek.purchases || 0;
+  });
+
+  const blendedROAS = totalSpend > 0 ? totalRev / totalSpend : 0;
+  const prevROAS = prevSpend > 0 ? prevRev / prevSpend : 0;
+
+  document.getElementById('all-rev').textContent = fmt$(totalRev);
+  document.getElementById('all-orders').textContent = fmtN(totalOrders);
+  document.getElementById('all-spend').textContent = fmt$(totalSpend);
+  document.getElementById('all-roas').textContent = blendedROAS > 0 ? fmtX(blendedROAS) : '—';
+  document.getElementById('all-rev-d').innerHTML = prevRev > 0 ? delta(totalRev, prevRev) : '';
+  document.getElementById('all-orders-d').innerHTML = prevOrders > 0 ? delta(totalOrders, prevOrders) : '';
+  document.getElementById('all-spend-d').innerHTML = prevSpend > 0 ? delta(totalSpend, prevSpend) : '';
+  document.getElementById('all-roas-d').innerHTML = prevROAS > 0 ? delta(blendedROAS, prevROAS) : '';
+
+  // Build summary table
+  const rows = loaded.map(c => {
+    const d = state[c.key];
+    const rev = d.rows.reduce((s,r) => s + r.revenue, 0);
+    const orders = d.rows.reduce((s,r) => s + (r.orders || r.purchases || 0), 0);
+    const spend = c.isPaid ? d.rows.reduce((s,r) => s + r.spend, 0) : null;
+    const roas = (c.isPaid && spend > 0) ? rev / spend : null;
+    const revShare = totalRev > 0 ? (rev / totalRev * 100) : 0;
+    const cpo = orders > 0 ? rev / orders : null;
+    return `<tr>
+      <td><strong>${c.label}</strong></td>
+      <td>${spend !== null ? fmt$(spend) : '<span style="color:var(--subtle)">—</span>'}</td>
+      <td>${fmt$(rev)}</td>
+      <td>${roas !== null ? `<span class="${roasClass(roas)}">${fmtX(roas)}</span>` : '<span style="color:var(--subtle)">—</span>'}</td>
+      <td>${fmtN(orders)}</td>
+      <td>${cpo !== null ? fmt$(cpo) : '<span style="color:var(--subtle)">—</span>'}</td>
+      <td><div style="display:flex;align-items:center;gap:8px;justify-content:flex-end;">
+        <div style="width:80px;height:6px;background:var(--border);border-radius:3px;overflow:hidden;">
+          <div style="width:${revShare.toFixed(1)}%;height:100%;background:var(--accent);border-radius:3px;"></div>
+        </div>
+        <span>${revShare.toFixed(1)}%</span>
+      </div></td>
+    </tr>`;
+  });
+
+  // Totals row
+  const cpoTotal = totalOrders > 0 ? totalRev / totalOrders : null;
+  rows.push(`<tr style="background:var(--bg);font-weight:700;">
+    <td>Total</td>
+    <td>${fmt$(totalSpend)}</td>
+    <td>${fmt$(totalRev)}</td>
+    <td>${blendedROAS > 0 ? `<span class="${roasClass(blendedROAS)}">${fmtX(blendedROAS)}</span>` : '—'}</td>
+    <td>${fmtN(totalOrders)}</td>
+    <td>${cpoTotal ? fmt$(cpoTotal) : '—'}</td>
+    <td>100%</td>
+  </tr>`);
+
+  document.getElementById('all-table-wrap').innerHTML = `<table>
+    <thead><tr>
+      <th>Channel</th><th>Spend</th><th>Revenue</th><th>ROAS</th><th>Orders</th><th>Rev / Order</th><th>Rev Share</th>
+    </tr></thead>
+    <tbody>${rows.join('')}</tbody>
+  </table>`;
+}
+
+// ===== PROMPT BUILDER =====
+function buildPrompt() {
+  const brand = document.getElementById('brandName').value || 'the brand';
+  const week = document.getElementById('weekEnding').value || 'this week';
+  const ctx = document.getElementById('context').value || '';
+
+  let dataBlocks = [];
+
+  if (state.meta) {
+    const d = state.meta;
+    const spend = d.rows.reduce((s,r)=>s+r.spend,0);
+    const rev = d.rows.reduce((s,r)=>s+r.revenue,0);
+    const purch = d.rows.reduce((s,r)=>s+r.purchases,0);
+    const roas = (rev/spend).toFixed(2);
+    const pw = d.prevWeek;
+    const roasWow = pw.roas > 0 ? ((rev/spend - pw.roas)/pw.roas*100).toFixed(1)+'%' : 'N/A (new)';
+    const revWow = pw.revenue > 0 ? ((rev - pw.revenue)/pw.revenue*100).toFixed(1)+'%' : 'N/A';
+    const campaigns = d.rows.map(r => `  - ${r.campaign}: $${Math.round(r.spend)} spend, $${Math.round(r.revenue)} revenue, ${r.roas.toFixed(1)}x ROAS, ${r.purchases} purchases, $${r.cpa.toFixed(0)} CPA, ${r.ctr.toFixed(1)}% CTR`).join('\n');
+    dataBlocks.push(`META ADS (Week ending ${week})
+Total: $${Math.round(spend)} spend | $${Math.round(rev)} revenue | ${roas}x ROAS | ${Math.round(purch)} purchases
+WoW: Revenue ${revWow} | ROAS ${roasWow} | Prior week: $${pw.spend} spend, $${pw.revenue} revenue, ${pw.roas}x ROAS
+Campaigns:
+${campaigns}`);
+  }
+
+  if (state.google) {
+    const d = state.google;
+    const spend = d.rows.reduce((s,r)=>s+r.spend,0);
+    const rev = d.rows.reduce((s,r)=>s+r.revenue,0);
+    const conv = d.rows.reduce((s,r)=>s+r.conversions,0);
+    const roas = (rev/spend).toFixed(2);
+    const pw = d.prevWeek;
+    const roasWow = pw.roas > 0 ? ((rev/spend - pw.roas)/pw.roas*100).toFixed(1)+'%' : 'N/A';
+    const campaigns = d.rows.map(r => `  - ${r.campaign} (${r.type}): $${Math.round(r.spend)} spend, $${Math.round(r.revenue)} revenue, ${r.roas.toFixed(1)}x ROAS, ${r.conversions} conv, $${r.cpa.toFixed(0)} CPA`).join('\n');
+    dataBlocks.push(`GOOGLE ADS (Week ending ${week})
+Total: $${Math.round(spend)} spend | $${Math.round(rev)} revenue | ${roas}x ROAS | ${Math.round(conv)} conversions
+WoW: Revenue ${((rev-pw.revenue)/pw.revenue*100).toFixed(1)}% | ROAS ${roasWow} | Prior week: $${pw.spend} spend, $${pw.revenue} revenue
+Campaigns:
+${campaigns}`);
+  }
+
+  if (state.tiktok) {
+    const d = state.tiktok;
+    const spend = d.rows.reduce((s,r)=>s+r.spend,0);
+    const rev = d.rows.reduce((s,r)=>s+r.revenue,0);
+    const purch = d.rows.reduce((s,r)=>s+r.purchases,0);
+    const roas = (rev/spend).toFixed(2);
+    const pw = d.prevWeek;
+    const isNew = pw.spend === 0;
+    const campaigns = d.rows.map(r => `  - ${r.campaign}: $${Math.round(r.spend)} spend, $${Math.round(r.revenue)} revenue, ${r.roas.toFixed(1)}x ROAS, ${r.purchases} purchases, $${r.cpa.toFixed(0)} CPA`).join('\n');
+    dataBlocks.push(`TIKTOK ADS (Week ending ${week})${isNew ? ' — FIRST WEEK ON PLATFORM' : ''}
+Total: $${Math.round(spend)} spend | $${Math.round(rev)} revenue | ${roas}x ROAS | ${Math.round(purch)} purchases
+${isNew ? 'Note: No prior week data — this is the channel\'s launch week.' : `WoW: Revenue ${((rev-pw.revenue)/pw.revenue*100).toFixed(1)}%`}
+Campaigns:
+${campaigns}`);
+  }
+
+  if (state.email) {
+    const d = state.email;
+    const rev = d.rows.reduce((s,r)=>s+r.revenue,0);
+    const sends = d.rows.reduce((s,r)=>s+r.sends,0);
+    const unsub = d.rows.reduce((s,r)=>s+r.unsubscribes,0);
+    const orders = d.rows.reduce((s,r)=>s+(r.orders||0),0);
+    const avgOR = (d.rows.reduce((s,r)=>s+r.openRate,0)/d.rows.length).toFixed(1);
+    const pw = d.prevWeek;
+    const rows = d.rows.map(r => `  - ${r.name} (${r.type}): ${r.sends.toLocaleString()} sends, ${r.openRate}% OR, ${r.clickRate}% CTR, ${r.orders||0} orders, $${Math.round(r.revenue)} revenue, ${r.unsubscribes} unsubs`).join('\n');
+    dataBlocks.push(`EMAIL & LIFECYCLE / KLAVIYO (Week ending ${week})
+Total: $${Math.round(rev)} revenue | ${Math.round(orders)} orders | ${Math.round(sends).toLocaleString()} sends | ${avgOR}% avg open rate | ${Math.round(unsub)} unsubscribes
+WoW: Revenue ${((rev-pw.revenue)/pw.revenue*100).toFixed(1)}% | Orders ${((orders-pw.orders)/pw.orders*100).toFixed(1)}% | Unsubs ${((unsub-pw.unsubscribes)/pw.unsubscribes*100).toFixed(1)}%
+Flows & Campaigns:
+${rows}`);
+  }
+
+  const allChannelSpend = (state.meta ? state.meta.rows.reduce((s,r)=>s+r.spend,0) : 0) +
+                          (state.google ? state.google.rows.reduce((s,r)=>s+r.spend,0) : 0) +
+                          (state.tiktok ? state.tiktok.rows.reduce((s,r)=>s+r.spend,0) : 0);
+  const allChannelRev = (state.meta ? state.meta.rows.reduce((s,r)=>s+r.revenue,0) : 0) +
+                        (state.google ? state.google.rows.reduce((s,r)=>s+r.revenue,0) : 0) +
+                        (state.tiktok ? state.tiktok.rows.reduce((s,r)=>s+r.revenue,0) : 0) +
+                        (state.email ? state.email.rows.reduce((s,r)=>s+r.revenue,0) : 0);
+  const blendedROAS = allChannelSpend > 0 ? (allChannelRev / allChannelSpend).toFixed(2) : 'N/A';
+
+  return `You are a senior DTC growth analyst preparing a weekly marketing performance narrative for the founding team at ${brand}, a premium direct-to-consumer brand.
+
+Your job: synthesize the channel data below into a clear, executive-ready narrative that a VP or CEO would read in 3 minutes and immediately know what's working, what's broken, and what to do next.
+
+Rules:
+- Lead with the single most important business signal — not a generic summary
+- Be specific and data-anchored: cite numbers, percentages, campaign names
+- Call out anomalies and surprises, not just trends
+- Be direct. No filler phrases like "it's worth noting" or "in conclusion"
+- Tone: smart operator who's been in the weeds all week, reporting up to the CEO
+- End with 4-5 prioritized next-week actions, each with a specific expected impact
+
+BLENDED PERFORMANCE SUMMARY:
+Total cross-channel revenue: $${Math.round(allChannelRev).toLocaleString()}
+Total paid spend: $${Math.round(allChannelSpend).toLocaleString()}
+Blended paid ROAS: ${blendedROAS}x
+
+${dataBlocks.join('\n\n')}
+
+${ctx ? `TEAM CONTEXT & GOALS:\n${ctx}` : ''}
+
+OUTPUT FORMAT — use exactly this structure:
+
+## Weekly Growth Pulse — ${brand} | Week Ending ${week}
+
+### The Big Picture
+[2-3 sentences. Most important signal first. Is the business ahead or behind? What's the story?]
+
+### What's Working 🟢
+[3 specific bullets with data. Why each matters.]
+
+### What Needs Attention 🔴
+[2-3 specific bullets with data. Include urgency: High/Medium.]
+
+### Channel Breakdown
+
+**Meta Ads**
+[3-4 sentences: performance vs prior week, best and worst campaign, key insight or action]
+
+**Google Ads**
+[3-4 sentences: brand vs non-brand dynamic, PMax performance, efficiency story]
+
+**TikTok**
+[3-4 sentences: first-week read if new channel, creative performance, verdict on scaling]
+
+**Email & Lifecycle**
+[3-4 sentences: flow vs campaign revenue split, list health signal from unsubs, standout performer]
+
+### Next Week Priorities
+1. [Specific action] — [Why + expected outcome]
+2. [Specific action] — [Why + expected outcome]
+3. [Specific action] — [Why + expected outcome]
+4. [Specific action] — [Why + expected outcome]
+5. [Specific action] — [Why + expected outcome]`;
+}
+
+// ===== GENERATE =====
+async function generate() {
+  const hasData = state.meta || state.google || state.tiktok || state.email;
+  if (!hasData) { showError('Load at least one channel\'s data before generating.'); return; }
+
+  hideError();
+  const btn = document.getElementById('genBtn');
+  btn.classList.add('loading');
+  btn.disabled = true;
+
+  lastPrompt = buildPrompt();
+  const apiKey = document.getElementById('apiKey').value.trim();
+
+  try {
+    let narrative = '';
+
+    if (apiKey) {
+      const response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01',
+          'anthropic-dangerous-direct-browser-access': 'true'
+        },
+        body: JSON.stringify({
+          model: 'claude-sonnet-4-5',
+          max_tokens: 1800,
+          messages: [{ role: 'user', content: lastPrompt }]
+        })
+      });
+
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.error?.message || `API error ${response.status}`);
+      }
+
+      const result = await response.json();
+      narrative = result.content[0].text;
+    } else {
+      // No API key — show prompt modal for copy-paste into Claude.ai
+      btn.classList.remove('loading');
+      btn.disabled = false;
+      showPrompt();
+      return;
+    }
+
+    lastOutput = narrative;
+    renderOutput(narrative);
+  } catch (err) {
+    showError('Generation failed: ' + err.message + '. Try clicking "View Prompt" to copy the prompt and paste it into Claude.ai instead.');
+    showPrompt();
+  }
+
+  btn.classList.remove('loading');
+  btn.disabled = false;
+}
+
+// ===== RENDER OUTPUT =====
+function renderOutput(md) {
+  // Convert markdown to HTML
+  let html = md
+    .replace(/^## (.+)$/gm, '<h2>$1</h2>')
+    .replace(/^### (.+)$/gm, '<h3>$1</h3>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*(.+?)\*/g, '<em>$1</em>')
+    .replace(/^(\d+\. .+)$/gm, '<li>$1</li>')
+    .replace(/^[•\-\*] (.+)$/gm, '<li>$1</li>')
+    .replace(/(<li>.*<\/li>\n?)+/g, m => '<ul>' + m + '</ul>')
+    .replace(/\n\n/g, '</p><p>')
+    .replace(/^(?!<[hul])(.+)$/gm, '$1');
+
+  // Colorize badges
+  html = html.replace(/🟢/g, '<span class="badge-green">✓ Working</span>');
+  html = html.replace(/🔴/g, '<span class="badge-red">⚠ Attention</span>');
+  html = html.replace(/🟡/g, '<span class="badge-amber">~ Watch</span>');
+
+  document.getElementById('outputCard').innerHTML = `<div class="narrative"><p>${html}</p></div>`;
+}
+
+// ===== HELPERS =====
+function showError(msg) {
+  const el = document.getElementById('errorBanner');
+  el.textContent = msg;
+  el.classList.add('show');
+}
+function hideError() { document.getElementById('errorBanner').classList.remove('show'); }
+
+function toggleKey() {
+  const el = document.getElementById('apiKey');
+  el.type = el.type === 'password' ? 'text' : 'password';
+}
+
+function copyOutput() {
+  if (!lastOutput) return;
+  navigator.clipboard.writeText(lastOutput).then(() => {
+    const btn = document.getElementById('copyBtn');
+    btn.textContent = 'Copied ✓';
+    btn.classList.add('copied');
+    setTimeout(() => { btn.textContent = 'Copy Narrative'; btn.classList.remove('copied'); }, 2000);
+  });
+}
+
+function showPrompt() {
+  if (!lastPrompt) lastPrompt = buildPrompt();
+  document.getElementById('modalPromptText').textContent = lastPrompt;
+  document.getElementById('promptModal').classList.add('open');
+}
+
+function copyPrompt() {
+  navigator.clipboard.writeText(lastPrompt).then(() => {
+    const btn = event.target;
+    btn.textContent = 'Copied ✓';
+    setTimeout(() => { btn.textContent = 'Copy Prompt'; }, 2000);
+  });
+}
+
+function closeModal(e) {
+  if (e.target.id === 'promptModal') document.getElementById('promptModal').classList.remove('open');
+}
+
+// Pre-fill week ending to current week
+const today = new Date();
+const dayOfWeek = today.getDay();
+const daysToSunday = dayOfWeek === 0 ? 0 : 7 - dayOfWeek;
+const nextSunday = new Date(today);
+nextSunday.setDate(today.getDate() + daysToSunday - 7);
+document.getElementById('weekEnding').value = nextSunday.toISOString().split('T')[0];
+</script>
+</body>
+</html>
